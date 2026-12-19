@@ -4,6 +4,8 @@ namespace Wexample\SymfonyRemotePdfFactory\DependencyInjection;
 
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Wexample\SymfonyHelpers\DependencyInjection\AbstractWexampleSymfonyExtension;
+use Wexample\SymfonyRemote\Helper\ClientOptionsConfigHelper;
+use Wexample\SymfonyRemotePdfFactory\Service\PdfFactoryClient;
 
 class WexampleSymfonyRemotePdfFactoryExtension extends AbstractWexampleSymfonyExtension
 {
@@ -18,5 +20,8 @@ class WexampleSymfonyRemotePdfFactoryExtension extends AbstractWexampleSymfonyEx
             __DIR__,
             $container
         );
+
+        $container->getDefinition(PdfFactoryClient::class)
+            ->setArgument('$options', ClientOptionsConfigHelper::createDefinition($config['options']));
     }
 }

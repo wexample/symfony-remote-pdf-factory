@@ -2,8 +2,19 @@
 
 namespace Wexample\SymfonyRemotePdfFactory\Exception;
 
-use RuntimeException;
+use Throwable;
+use Wexample\PhpRemote\Exception\RemoteException;
+use Wexample\SymfonyRemotePdfFactory\Service\PdfFactoryClient;
 
-class PdfFactoryException extends RuntimeException
+/**
+ * The service could not render: out of reach, or refusing the document.
+ */
+class PdfFactoryException extends RemoteException
 {
+    public function __construct(
+        string $message,
+        ?Throwable $previous = null,
+    ) {
+        parent::__construct(PdfFactoryClient::KEY, $message, $previous);
+    }
 }

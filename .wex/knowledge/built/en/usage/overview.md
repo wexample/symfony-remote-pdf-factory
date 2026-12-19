@@ -18,7 +18,7 @@ $pdf = $pdfFactoryClient->render($document, $theme);   // PDF bytes
 
 A section is named by what it is (`issuer`, `totals`), never by how it looks: the stylesheet selects `section[data-role="totals"]`. `meta` entries run as `meta-<name>` for the margin boxes; `variables` give the words around the page counters. Fonts and images travel as data URIs, nothing is fetched. The vocabulary and its rules are pdf-factory's (`SERVICES/local/pdf-factory`, `specifications/document-model` and `specifications/theme`).
 
-A refused document raises `PdfFactoryException` with the service's answer, which names the JSON path at fault.
+A refused document raises `PdfFactoryException` with the service's answer, which names the JSON path at fault; a service out of reach raises it too. It is php-remote's `RemoteException`, carrying the remote's key.
 
 ## Describing the file, embedding files, Factur-X
 

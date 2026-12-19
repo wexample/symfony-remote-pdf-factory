@@ -3,18 +3,70 @@
 namespace Wexample\SymfonyRemotePdfFactory\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Wexample\PhpApi\Common\ClientOptions;
 use Wexample\PhpRemote\Enum\RemoteState;
+use Wexample\PhpRemote\Exception\RemoteNotConfiguredException;
+use Wexample\SymfonyRemote\Tests\Traits\TestCase\RemoteTestCaseTrait;
 use Wexample\SymfonyRemotePdfFactory\Class\PdfAttachment;
 use Wexample\SymfonyRemotePdfFactory\Class\PdfOutput;
 use Wexample\SymfonyRemotePdfFactory\Class\PdfTheme;
+use Wexample\SymfonyRemotePdfFactory\DependencyInjection\WexampleSymfonyRemotePdfFactoryExtension;
 use Wexample\SymfonyRemotePdfFactory\Exception\PdfFactoryException;
 use Wexample\SymfonyRemotePdfFactory\Helper\DocumentNodeHelper;
 use Wexample\SymfonyRemotePdfFactory\Service\PdfFactoryClient;
 
 class PdfFactoryClientTest extends TestCase
 {
+    use RemoteTestCaseTrait;
+
+    public function testItFollowsTheNormOfTheRemotes(): void
+    {
+        $build = static fn (HttpClientInterface $http): PdfFactoryClient => new PdfFactoryClient($http, 'http://pdf', new ClientOptions(retries: 3, retryDelay: 30));
+
+        $this->assertRemoteIsNamed($build(new MockHttpClient([])));
+        $this->assertRemoteChecksOnce($build);
+        $this->assertRemoteReadsUnconfigured(static fn (HttpClientInterface $http): PdfFactoryClient => new PdfFactoryClient($http));
+    }
+
+    public function testAHealthyServiceIsUp(): void
+    {
+        $asked = null;
+        $http = new MockHttpClient(function (string $method, string $url) use (&$asked): MockResponse {
+            $asked = $method.' '.$url;
+
+            return new MockResponse('{"status":"ok"}');
+        });
+
+        $this->assertSame(RemoteState::Up, (new PdfFactoryClient($http, 'http://pdf_factory:8000/'))->checkStatus()->state);
+        $this->assertSame('GET http://pdf_factory:8000/health', $asked);
+    }
+
+    public function testAServiceOutOfReachIsAFailureOfThePackagesOwnCarryingItsKey(): void
+    {
+        $http = new MockHttpClient(new MockResponse('', ['error' => 'Connection refused']));
+
+        try {
+            (new PdfFactoryClient($http, 'http://pdf'))->render(DocumentNodeHelper::doc('T', []));
+            $this->fail('No exception.');
+        } catch (PdfFactoryException $exception) {
+            $this->assertSame(PdfFactoryClient::KEY, $exception->remoteKey);
+            $this->assertStringContainsString('Connection refused', $exception->getMessage());
+        }
+    }
+
+    public function testTheExtensionBuildsItFromTheBundlesConfiguration(): void
+    {
+        $client = $this->buildRemoteService(new WexampleSymfonyRemotePdfFactoryExtension(), PdfFactoryClient::class, ['url' => 'http://pdf_factory:8000', 'options' => ['timeout' => 30]]);
+
+        $this->assertTrue($client->isConfigured());
+        $this->assertEquals(new ClientOptions(timeout: 30), (new ReflectionProperty($client, 'options'))->getValue($client));
+        $this->assertFalse($this->buildRemoteService(new WexampleSymfonyRemotePdfFactoryExtension(), PdfFactoryClient::class)->isConfigured());
+    }
+
     public function testTheDocumentAndItsThemeArePostedTogether(): void
     {
         $sent = null;
@@ -96,8 +148,10 @@ class PdfFactoryClientTest extends TestCase
         $client = new PdfFactoryClient(new MockHttpClient(), null);
 
         $this->assertSame(RemoteState::Unconfigured, $client->checkStatus()->state);
+        $this->assertFalse($client->isConfigured());
 
-        $this->expectException(PdfFactoryException::class);
+        // No failure of the service: what a guard passes over without reporting it.
+        $this->expectException(RemoteNotConfiguredException::class);
         $client->render(DocumentNodeHelper::doc('T', []));
     }
 

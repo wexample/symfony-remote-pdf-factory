@@ -4,6 +4,7 @@ namespace Wexample\SymfonyRemotePdfFactory\DependencyInjection;
 
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
+use Wexample\SymfonyRemote\Helper\ClientOptionsConfigHelper;
 
 class Configuration implements ConfigurationInterface
 {
@@ -14,7 +15,8 @@ class Configuration implements ConfigurationInterface
         $treeBuilder->getRootNode()
             ->children()
                 ->scalarNode('url')->defaultNull()->info('Base URL of a pdf-factory service, e.g. http://pdf_factory:8000.')->end()
-            ->end();
+            ->end()
+            ->append(ClientOptionsConfigHelper::createNode());
 
         return $treeBuilder;
     }

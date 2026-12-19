@@ -2,9 +2,13 @@
 
 namespace Wexample\SymfonyRemotePdfFactory\Service;
 
+use RuntimeException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
+use Throwable;
+use Wexample\PhpApi\Common\ClientOptions;
 use Wexample\PhpRemote\Class\RemoteStatus;
-use Wexample\PhpRemote\Interface\RemoteInterface;
+use Wexample\SymfonyRemote\Class\AbstractHttpRemote;
 use Wexample\SymfonyRemotePdfFactory\Class\PdfAttachment;
 use Wexample\SymfonyRemotePdfFactory\Class\PdfOutput;
 use Wexample\SymfonyRemotePdfFactory\Class\PdfTheme;
@@ -13,18 +17,25 @@ use Wexample\SymfonyRemotePdfFactory\Exception\PdfFactoryException;
 /**
  * Posts a document and its charter to a pdf-factory service (POST /render) and gets
  * the PDF back. Its health (GET /health) is checked as a remote.
+ *
+ * A service out of reach, or refusing the document, raises a PdfFactoryException;
+ * asked without its URL, a RemoteNotConfiguredException.
  */
-class PdfFactoryClient implements RemoteInterface
+class PdfFactoryClient extends AbstractHttpRemote
 {
+    public const string KEY = 'pdf_factory';
+
     public function __construct(
-        private readonly ?HttpClientInterface $httpClient = null,
+        HttpClientInterface $httpClient,
         private readonly ?string $baseUrl = null,
+        ClientOptions $options = new ClientOptions(),
     ) {
+        parent::__construct($httpClient, $options);
     }
 
     public function getKey(): string
     {
-        return 'pdf_factory';
+        return self::KEY;
     }
 
     public function getLabel(): string
@@ -32,15 +43,21 @@ class PdfFactoryClient implements RemoteInterface
         return 'PDF factory';
     }
 
-    public function checkStatus(): RemoteStatus
+    protected function probe(): RemoteStatus
     {
-        if (! $this->isConfigured()) {
-            return RemoteStatus::unconfigured('No pdf-factory URL.');
-        }
+        return $this->checkHealth($this->url('/health'));
+    }
 
-        $response = $this->httpClient->request('GET', $this->url('/health'));
+    protected function getUnconfiguredReason(): ?string
+    {
+        return '' === (string) $this->baseUrl ? 'No pdf-factory URL (wexample_symfony_remote_pdf_factory.url).' : null;
+    }
 
-        return 200 === $response->getStatusCode() ? RemoteStatus::up() : RemoteStatus::down('HTTP '.$response->getStatusCode());
+    protected function createException(
+        string $message,
+        ?Throwable $previous = null
+    ): RuntimeException {
+        return new PdfFactoryException($message, $previous);
     }
 
     /**
@@ -54,9 +71,7 @@ class PdfFactoryClient implements RemoteInterface
         array $attachments = [],
         ?PdfOutput $output = null
     ): string {
-        if (! $this->isConfigured()) {
-            throw new PdfFactoryException('pdf-factory is not configured (wexample_symfony_remote_pdf_factory.url).');
-        }
+        $this->assertConfigured();
 
         $payload = ['document' => $document];
         if ($theme && $themeData = $theme->toArray()) {
@@ -69,18 +84,13 @@ class PdfFactoryClient implements RemoteInterface
             $payload['output'] = $outputData;
         }
 
-        $response = $this->httpClient->request('POST', $this->url('/render'), ['json' => $payload]);
+        return $this->request('POST', $this->url('/render'), ['json' => $payload], static function (ResponseInterface $response): string {
+            if (200 !== $response->getStatusCode()) {
+                throw new PdfFactoryException('pdf-factory refused the document: '.$response->getContent(false));
+            }
 
-        if (200 !== $response->getStatusCode()) {
-            throw new PdfFactoryException('pdf-factory refused the document: '.$response->getContent(false));
-        }
-
-        return $response->getContent();
-    }
-
-    public function isConfigured(): bool
-    {
-        return null !== $this->httpClient && null !== $this->baseUrl && '' !== $this->baseUrl;
+            return $response->getContent();
+        });
     }
 
     private function url(string $path): string
