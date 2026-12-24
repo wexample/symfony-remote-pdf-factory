@@ -1,6 +1,6 @@
 # symfony-remote-pdf-factory
 
-Version: 3.0.0
+Version: 3.0.1
 
 Client of a pdf-factory service: semantic documents and their charter posted, PDF back, declared as a symfony-remote
 
