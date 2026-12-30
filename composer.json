@@ -1,7 +1,7 @@
 {
   "name": "wexample/symfony-remote-pdf-factory",
   "description": "Client of a pdf-factory service: semantic documents and their charter posted, PDF back, declared as a symfony-remote",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "type": "library",
   "license": "MIT",
   "autoload": {
